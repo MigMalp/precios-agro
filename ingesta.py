@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# ingesta.py v3 — Precios MIDAGRI/SISAP vía API ChitChat de AgroChatea
+# ingesta.py v4 — Precios MIDAGRI/SISAP vía API ChitChat de AgroChatea
 import argparse, json, random, re, sqlite3, string, sys, time, datetime
 import requests
 from bs4 import BeautifulSoup
@@ -13,7 +13,7 @@ PRODUCTOS = ["papa","camote","tomate","cebolla","zanahoria","limon","naranja","p
              "mango","palta","manzana","papaya","sandia","melon","uva","brocoli","coliflor",
              "espinaca","acelga","lechuga","pepino","vainita","arveja","haba","choclo",
              "yuca","olluco","aji","ajo","kion"]
-EXTRA_LIMA = ["culantro", "perejil", "apio"]   # verificados en el bot; solo catálogo de Lima
+EXTRA_LIMA = ["culantro", "perejil", "apio", "albahaca", "huacatay"]   # verificados; solo Lima
 
 class AgroChatea:
     def __init__(self):
@@ -157,7 +157,7 @@ def main():
     if a.regiones:
         regs = descubrir_regiones(bot) if a.regiones.upper() == "TODAS" else [r.strip().upper() for r in a.regiones.split(",")]
         SOLO_LIMA = {"brocoli", "coliflor", "espinaca", "acelga", "lechuga", "pepino", "kion",
-                     "culantro", "perejil", "apio"}
+                     "culantro", "perejil", "apio", "albahaca", "huacatay"}
         REGIONES_VACIAS = {"APURIMAC", "CUSCO"}
         for reg in regs:
             if reg in REGIONES_VACIAS:
