@@ -50,9 +50,16 @@ tab1, tab2, tab3 = st.tabs(["📈 Evolución", "🗺️ Comparador por región",
 with tab1:
     if dff.empty:
         st.info("Sin datos para los filtros elegidos.")
+    elif dff.fecha.nunique() == 1:
+        st.caption("Aún hay una sola fecha acumulada: se muestra como comparación. "
+                   "Las líneas de evolución aparecerán al acumular más días.")
+        fig = px.bar(dff, x="variedad", y="precio_kg", color="region", barmode="group",
+                     labels={"precio_kg": "S/ por kg", "variedad": ""},
+                     title=f"{familia.capitalize()} — precio del {dff.fecha.max():%d/%m/%Y}")
+        st.plotly_chart(fig, use_container_width=True)
     else:
         fig = px.line(dff, x="fecha", y="precio_kg", color="variedad",
-                      facet_col="region", facet_col_wrap=3,
+                      facet_col="region", facet_col_wrap=3, markers=True,
                       labels={"precio_kg": "S/ por kg", "fecha": ""},
                       title=f"{familia.capitalize()} — evolución por región")
         fig.update_layout(height=280 * (1 + dff.region.nunique() // 3), legend_title="")
