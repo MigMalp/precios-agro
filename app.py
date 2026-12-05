@@ -1,4 +1,4 @@
-# app.py — Dashboard de precios agrarios (MIDAGRI/SISAP) · streamlit run app.py
+# app.py v2 — Dashboard de precios agrarios (MIDAGRI/SISAP) · streamlit run app.py
 import json, datetime, unicodedata
 import pandas as pd
 import streamlit as st
@@ -20,6 +20,22 @@ def cargar(ruta="snapshot.json"):
     df = pd.DataFrame(filas)
     df["fecha"] = pd.to_datetime(df["fecha"])
     return df, doc.get("generatedAt", "")
+
+@st.cache_data(ttl=300)
+def variaciones(df, dias=7):
+    out = []
+    for (region, variedad), g in df.groupby(["region", "variedad"]):
+        g = g.sort_values("fecha")
+        last = g.iloc[-1]
+        prev_g = g[g.fecha <= last.fecha - pd.Timedelta(days=dias)]
+        if prev_g.empty or prev_g.iloc[-1].precio_kg <= 0:
+            continue
+        prev = prev_g.iloc[-1]
+        pct = (last.precio_kg - prev.precio_kg) / prev.precio_kg * 100
+        out.append({"region": region, "variedad": variedad,
+                    "fecha_ant": prev.fecha, "precio_ant": prev.precio_kg,
+                    "fecha": last.fecha, "precio": last.precio_kg, "var_pct": round(pct, 1)})
+    return pd.DataFrame(out)
 
 df, gen = cargar()
 if df.empty:
@@ -43,9 +59,11 @@ c1.metric("Regiones con datos", df.region.nunique())
 c2.metric("Variedades", df.variedad.nunique())
 c3.metric("Último dato", df.fecha.max().strftime("%d/%m/%Y"))
 c4.metric("Actualizado", gen[:10])
-st.caption("Fuente: MIDAGRI/SISAP (AgroChatea) · cifras referenciales, no oficiales.")
+st.caption("Fuente: MIDAGRI/SISAP (AgroChatea) · cifras referenciales, no oficiales · "
+           "Serie histórica GMML: PrecioVivo (MIT) sobre reportes MIDAGRI/EMMSA.")
 
-tab1, tab2, tab3 = st.tabs(["📈 Evolución", "🗺️ Comparador por región", "🩺 Frescura"])
+tab1, tab2, tab3, tab4 = st.tabs(["📈 Evolución", "🗺️ Comparador por región",
+                                  "🩺 Frescura", "🚨 Alertas"])
 
 with tab1:
     if dff.empty:
@@ -93,3 +111,36 @@ with tab3:
     st.dataframe(fres.sort_values("días"), use_container_width=True)
     st.caption("Los mercados reportan con 1–2 días de retraso y no publican fines de semana. "
                "APURIMAC y CUSCO no tienen datos en el origen (SISAP).")
+
+with tab4:
+    st.caption("Variación entre el último precio y el de hace ~7 días, por mercado y variedad.")
+    umbral = st.slider("Umbral de alerta (%)", 5, 50, 15)
+    v = variaciones(df)
+    if v.empty:
+        st.info("Aún no hay pares de fechas suficientes para calcular variaciones.")
+    else:
+        al = v[v.var_pct.abs() >= umbral].sort_values("var_pct", ascending=False)
+        m1, m2, m3 = st.columns(3)
+        m1.metric("Alertas activas", len(al))
+        m2.metric("🔺 Subidas", int((al.var_pct > 0).sum()))
+        m3.metric("🔻 Bajadas", int((al.var_pct < 0).sum()))
+        if al.empty:
+            st.success(f"Ninguna variedad se movió ±{umbral}% en 7 días.")
+        else:
+            cols = ["region", "variedad", "fecha_ant", "precio_ant", "fecha", "precio", "var_pct"]
+            c1, c2 = st.columns(2)
+            c1.markdown("**🔺 Subidas**")
+            c1.dataframe(al[al.var_pct > 0][cols], use_container_width=True, height=320)
+            c2.markdown("**🔻 Bajadas**")
+            c2.dataframe(al[al.var_pct < 0][cols], use_container_width=True, height=320)
+    st.markdown("---")
+    st.markdown(f"**💰 Más barato hoy — {familia}** (último dato de cada región)")
+    hoy = (df[df.familia == familia].sort_values("fecha")
+           .groupby(["region", "variedad"], as_index=False).last())
+    if hoy.empty:
+        st.info("Sin datos para esta familia.")
+    else:
+        barato = (hoy.sort_values("precio_kg")
+                  .groupby("region", as_index=False).first()
+                  .sort_values("precio_kg"))
+        st.dataframe(barato[["region", "variedad", "precio_kg", "fecha"]], use_container_width=True)
